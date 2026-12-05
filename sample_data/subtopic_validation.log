@@ -1,0 +1,5 @@
+2026-12-05T15:25:01Z INFO GET /api/roadmap/topics 200 12ms client=10.0.8.10
+2026-12-05T15:25:18Z INFO POST /api/roadmap/subtopics/check 200 19ms client=10.0.8.14
+2026-12-05T15:26:02Z ERROR POST /api/roadmap/subtopics/validate 422 310ms client=10.0.8.31 SubtopicValidationError: invalid subtopic payload in subtopic:27
+2026-12-05T15:26:05Z ERROR POST /api/roadmap/subtopics/validate 422 298ms client=10.0.8.32 SubtopicValidationError: invalid subtopic payload in subtopic:27
+2026-12-05T15:26:08Z ERROR POST /api/roadmap/subtopics/validate 422 305ms client=10.0.8.33 SubtopicValidationError: invalid subtopic payload in subtopic:27

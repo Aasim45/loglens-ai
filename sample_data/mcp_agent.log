@@ -1,0 +1,6 @@
+2026-12-05T02:25:01Z INFO GET /api/health 200 10ms client=10.0.6.10
+2026-12-05T02:25:15Z INFO GET /api/mcp/tools 200 17ms client=10.0.6.14
+2026-12-05T02:25:28Z INFO POST /api/mcp/connect 200 20ms client=10.0.6.18
+2026-12-05T02:26:03Z ERROR POST /api/mcp/invoke 502 2790ms client=10.0.6.41 MCPAgentError: transport failed in src/lib/mcp/index.ts:64
+2026-12-05T02:26:05Z ERROR POST /api/mcp/invoke 502 2804ms client=10.0.6.42 MCPAgentError: transport failed in src/lib/mcp/index.ts:64
+2026-12-05T02:26:08Z ERROR POST /api/mcp/invoke 502 2795ms client=10.0.6.43 MCPAgentError: transport failed in src/lib/mcp/index.ts:64

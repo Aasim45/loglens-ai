@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LogLens AI — Incident Triage Copilot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #07090f;
+      --bg-mesh:
+        radial-gradient(ellipse 60% 42% at 10% 0%, rgba(56, 189, 248, 0.14), transparent 65%),
+        radial-gradient(ellipse 52% 38% at 90% 6%, rgba(168, 85, 247, 0.12), transparent 60%),
+        #07090f;
+      --surface: rgba(15, 20, 34, 0.84);
+      --surface-2: rgba(24, 32, 54, 0.9);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-glow: rgba(56, 189, 248, 0.5);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --violet: #a855f7;
+      --emerald: #34d399;
+      --rose: #fb7185;
+      --amber: #fbbf24;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg-mesh);
+      color: var(--text);
+      font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
+      padding: 22px;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    .app { max-width: 1420px; margin: 0 auto; }
+
+    @keyframes stageEnter {
+      from { opacity: 0; transform: translateY(14px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes linePulse {
+      0% { background: rgba(56, 189, 248, 0.45); transform: translateX(4px); }
+      100% { background: rgba(56, 189, 248, 0.18); transform: translateX(0); }
+    }
+
+    @keyframes hunkFlash {
+      0% { background: rgba(251, 191, 36, 0.35); transform: translateX(4px); }
+      100% { background: rgba(56, 189, 248, 0.14); transform: translateX(0); }
+    }
+
+    @keyframes radarPing {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+      70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+
+    @keyframes xpPop {
+      0% { opacity: 0; transform: translateY(8px) scale(0.9); }
+      25% { opacity: 1; transform: translateY(0) scale(1); }
+      80% { opacity: 1; transform: translateY(-4px); }
+      100% { opacity: 0; transform: translateY(-10px); }
+    }
+
+    .stage-in { animation: stageEnter 0.52s var(--ease-out) both; }
+    .delay-1 { animation-delay: 0.06s; }
+    .delay-2 { animation-delay: 0.12s; }
+    .delay-3 { animation-delay: 0.18s; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 22px;
+      margin-bottom: 14px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
+    }
+
+    .brand-wrap { display: flex; align-items: center; gap: 14px; }
+
+    .brand-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--cyan), var(--violet));
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #040812;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.28);
+    }
+
+    .brand-kicker {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--mono);
+      font-size: 0.67rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      animation: radarPing 2.2s infinite;
+    }
+
+    .brand h1 { font-size: 1.26rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+    .brand p { font-size: 0.8rem; color: var(--muted); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+
+    select, button, .file-btn, input[type="text"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px 13px;
+      font-size: 0.82rem;
+      font-family: inherit;
+      font-weight: 500;
+      transition: transform 0.2s var(--ease-out), border-color 0.2s var(--ease-out), background 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+    }
+
+    select, button, .file-btn { cursor: pointer; }
+
+    select:hover, button:hover, .file-btn:hover {
+      border-color: var(--border-glow);
+      background: rgba(34, 46, 76, 0.95);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, var(--cyan), #60a5fa 60%, var(--violet));
+      color: #040812;
+      font-weight: 700;
+      border: none;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.3);
+    }
+
+    button.primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(168, 85, 247, 0.34);
+    }
+
+    button.danger-ghost {
+      color: var(--rose);
+      border-color: rgba(251, 113, 133, 0.3);
+      padding: 7px 11px;
+    }
+
+    .file-btn { display: inline-flex; align-items: center; gap: 6px; color: #e2e8f0; }
+
+    .file-btn .ext {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.13);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .drawer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 16px;
+      backdrop-filter: blur(16px);
+      animation: stageEnter 0.32s var(--ease-out) both;
+    }
+
+    .drawer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .drawer label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 7px;
+    }
+
+    .drawer label span.tag { font-family: var(--mono); font-size: 0.68rem; color: var(--cyan); }
+
+    textarea {
+      width: 100%;
+      height: 155px;
+      background: rgba(5, 8, 15, 0.92);
+      color: #f1f5f9;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea:focus, input[type="text"]:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .preset-save-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
+    .preset-save-group input { min-width: 220px; flex: 1; max-width: 340px; outline: none; }
+
+    /* Gamified Responder HUD Bar */
+    .hud-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 11px;
+      background: rgba(7, 10, 18, 0.75);
+      border: 1px solid var(--border);
+      gap: 4px;
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.81rem;
+      font-weight: 600;
+    }
+
+    .seg-btn.active {
+      color: var(--text);
+      background: var(--surface-2);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+    }
+
+    .hud-stats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+    }
+
+    .badges-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.71rem;
+      font-family: var(--mono);
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.55);
+      color: #64748b;
+      transition: all 0.3s var(--ease-out);
+    }
+
+    .badge-pill.unlocked {
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.45);
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(56, 189, 248, 0.1));
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.16);
+    }
+
+    .rank-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.14));
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #e0f2fe;
+    }
+
+    .xp-track {
+      width: 95px;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      overflow: hidden;
+    }
+
+    .xp-fill {
+      height: 100%;
+      width: 15%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      transition: width 0.55s var(--ease-out);
+    }
+
+    .xp-toast {
+      position: absolute;
+      right: 0;
+      top: -30px;
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--emerald);
+      background: rgba(5, 8, 15, 0.94);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      padding: 3px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      animation: xpPop 1.45s var(--ease-out) forwards;
+      z-index: 20;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+      transition: transform 0.26s var(--ease-out), border-color 0.26s var(--ease-out), box-shadow 0.26s var(--ease-out);
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(56, 189, 248, 0.34);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+
+    .card h2 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .step-chip {
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(168, 85, 247, 0.18));
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.26);
+    }
+
+    /* Severity Filter Chips */
+    .filter-chips { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+
+    .fchip {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-family: var(--mono);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .fchip.active {
+      color: var(--text);
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.16);
+    }
+
+    .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+
+    .pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .pill strong { color: var(--text); font-weight: 600; }
+
+    .suspect-card {
+      padding: 13px 15px;
+      border-radius: 13px;
+      background: linear-gradient(120deg, rgba(251, 113, 133, 0.14), rgba(168, 85, 247, 0.10) 55%, rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(251, 113, 133, 0.34);
+      margin-bottom: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
+    }
+
+    .suspect-card:hover {
+      transform: translateY(-1px);
+      border-color: rgba(251, 113, 133, 0.65);
+    }
+
+    .suspect-label {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #fda4af;
+    }
+
+    .suspect-path {
+      font-family: var(--mono);
+      font-size: 0.81rem;
+      font-weight: 600;
+      color: #ffffff;
+      margin-top: 2px;
+      word-break: break-all;
+    }
+
+    .template-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 13px;
+      margin-bottom: 10px;
+      font-size: 0.81rem;
+      transition: border-color 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+    }
+
+    .template-item:hover { border-color: rgba(148, 163, 184, 0.35); transform: translateX(2px); }
+
+    .template-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.73rem;
+      color: var(--muted);
+      gap: 8px;
+    }
+
+    .template-item code { font-family: var(--mono); font-size: 0.74rem; color: #e2e8f0; word-break: break-word; }
+
+    .badge-err { color: var(--rose); font-weight: 700; }
+    .badge-warn { color: var(--amber); font-weight: 700; }
+    .badge-ok { color: var(--emerald); font-weight: 700; }
+
+    .cite-btn, .hunk-btn {
+      display: inline-flex;
+      align-items: center;
+      margin: 4px 6px 0 0;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.16s var(--ease-out), background 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out);
+    }
+
+    .cite-btn {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      color: #7dd3fc;
+    }
+
+    .cite-btn:hover, .cite-btn.inspected {
+      background: rgba(56, 189, 248, 0.28);
+      transform: translateY(-1.5px);
+      box-shadow: 0 6px 16px rgba(56, 189, 248, 0.22);
+    }
+
+    .cite-btn.inspected { border-color: var(--emerald); color: #a7f3d0; }
+
+    .hunk-btn {
+      background: rgba(168, 85, 247, 0.15);
+      border: 1px solid rgba(168, 85, 247, 0.42);
+      color: #e9d5ff;
+    }
+
+    .hunk-btn:hover {
+      background: rgba(168, 85, 247, 0.28);
+      transform: translateY(-1.5px);
+      box-shadow: 0 6px 16px rgba(168, 85, 247, 0.24);
+    }
+
+    .checklist { list-style: none; margin-bottom: 12px; display: flex; flex-direction: column; gap: 7px; }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(24, 32, 54, 0.65);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: background 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
+    }
+
+    .check-row:hover { border-color: rgba(56, 189, 248, 0.35); }
+
+    .check-row.done {
+      background: rgba(52, 211, 153, 0.1);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+      text-decoration: line-through;
+    }
+
+    .check-box {
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      border-radius: 5px;
+      border: 1.5px solid var(--cyan);
+      display: inline-grid;
+      place-items: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      color: #04101c;
+    }
+
+    .check-row.done .check-box { background: var(--emerald); border-color: var(--emerald); }
+
+    .log-box, .diff-box {
+      background: rgba(5, 8, 15, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      max-height: 245px;
+      overflow: auto;
+      margin-top: 12px;
+      scroll-behavior: smooth;
+    }
+
+    .log-line, .diff-line {
+      padding: 2px 7px;
+      border-radius: 5px;
+      white-space: pre-wrap;
+      border-left: 3px solid transparent;
+    }
+
+    .log-line.highlight {
+      background: rgba(56, 189, 248, 0.22);
+      border-left-color: var(--cyan);
+      color: #ffffff;
+      animation: linePulse 0.65s var(--ease-out);
+    }
+
+    .diff-add { color: #4ade80; background: rgba(74, 222, 128, 0.07); }
+    .diff-del { color: #fb7185; background: rgba(251, 113, 133, 0.09); }
+    .diff-hdr { color: #38bdf8; font-weight: 600; padding-top: 4px; padding-bottom: 4px; }
+    .diff-ctx { color: #94a3b8; }
+
+    .diff-line.hunk-active {
+      border-left-color: var(--amber);
+      background: rgba(251, 191, 36, 0.14);
+      animation: hunkFlash 0.75s var(--ease-out);
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="stage-in">
+      <div class="brand-wrap">
+        <div class="brand-badge">LL</div>
+        <div class="brand">
+          <div class="brand-kicker"><span class="live-dot"></span> Telemetry &amp; Diff Correlation</div>
+          <h1>LogLens AI</h1>
+          <p>Template-Mining &amp; Diff-Aware Incident Triage Copilot</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <select id="sampleSelect" onchange="loadSelectedSample()">
+          <option value="">-- Load Sample / Saved Preset --</option>
+        </select>
+        <button onclick="toggleEditor()">Paste / Edit Logs &amp; Diff</button>
+        <label class="file-btn">
+          <span class="ext">.log</span> Load Log
+          <input type="file" accept=".log,.txt" style="display:none;" onchange="handleFileUpload(event, 'log')" />
+        </label>
+        <label class="file-btn">
+          <span class="ext">.diff</span> Load Diff
+          <input type="file" accept=".diff,.patch,.txt" style="display:none;" onchange="handleFileUpload(event, 'diff')" />
+        </label>
+        <button class="primary" onclick="runAnalysis()">Analyze Incident</button>
+      </div>
+    </header>
+
+    <div id="editorDrawer" class="drawer hidden">
+      <div class="drawer-grid">
+        <div>
+          <label for="rawLogs">
+            <span>Raw Application Logs</span>
+            <span class="tag">LINE-INDEXED STREAM</span>
+          </label>
+          <textarea id="rawLogs" placeholder="Paste timestamped .log lines here..."></textarea>
+        </div>
+        <div>
+          <label for="rawDiff">
+            <span>Git Commit Diff</span>
+            <span class="tag">UNIFIED DIFF</span>
+          </label>
+          <textarea id="rawDiff" placeholder="Paste unified git diff here..."></textarea>
+        </div>
+      </div>
+
+      <div class="preset-bar">
+        <div class="preset-save-group">
+          <input type="text" id="customPresetName" placeholder="Preset name (e.g., mcp_agent commit df049e6)" />
+          <button onclick="saveCustomPreset()">Save Preset</button>
+          <button onclick="clearEditorFields()">Clear</button>
+          <button id="deletePresetBtn" class="danger-ghost hidden" onclick="deleteSelectedCustomPreset()">Delete Selected</button>
+        </div>
+        <span style="font-size:0.75rem;color:var(--muted);font-family:var(--mono);">Saved locally in browser</span>
+      </div>
+    </div>
+
+    <div class="hud-bar stage-in delay-1">
+      <div class="segmented">
+        <button class="seg-btn active" id="tabTriage" onclick="switchTab('triage')">Incident Triage</button>
+        <button class="seg-btn" id="tabEval" onclick="switchTab('eval')">Eval Benchmark</button>
+      </div>
+
+      <div class="hud-stats" id="hudStats">
+        <div class="badges-row" id="badgesRow"></div>
+        <span class="pill">Streak: <strong id="streakCount" style="color:var(--amber);">0🔥</strong></span>
+        <span class="pill">Solved: <strong id="solvedCount">0</strong></span>
+        <div class="rank-chip">
+          <span id="rankTitle">LVL 1 · Junior Responder</span>
+          <div class="xp-track"><div class="xp-fill" id="xpFill"></div></div>
+          <span id="xpLabel" style="font-family:var(--mono);font-size:0.7rem;">0 XP</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="triageView" class="grid">
+      <div class="card stage-in delay-1">
+        <div class="card-head">
+          <h2><span class="step-chip">01</span> Error Spike Timeline</h2>
+          <span id="loadedFilesHint" class="pill" style="font-family:var(--mono);font-size:0.7rem;">Ready</span>
+        </div>
+        <div class="stats" id="summaryPills"></div>
+        <canvas id="spikeChart" height="145"></canvas>
+        <div class="log-box" id="logInspector">Select a sample or load logs to inspect lines.</div>
+      </div>
+
+      <div class="card stage-in delay-2">
+        <div class="card-head">
+          <h2><span class="step-chip">02</span> Drain3 Log Templates</h2>
+          <div class="filter-chips" id="templateFilterBar">
+            <button class="fchip active" data-filter="ALL" onclick="setTemplateFilter('ALL')">All</button>
+            <button class="fchip" data-filter="ERROR" onclick="setTemplateFilter('ERROR')">Errors</button>
+            <button class="fchip" data-filter="WARN" onclick="setTemplateFilter('WARN')">Warnings</button>
+          </div>
+        </div>
+        <div id="templatesList">No templates mined yet.</div>
+      </div>
+
+      <div class="card stage-in delay-3">
+        <div class="card-head">
+          <h2><span class="step-chip">03</span> Cited Incident Brief &amp; Diff</h2>
+          <div style="display:flex;gap:6px;">
+            <button id="exportMdBtn" style="padding:5px 11px;font-size:0.75rem;" onclick="exportBriefMarkdown()">Export .md</button>
+            <button id="copyBtn" style="padding:5px 12px;font-size:0.75rem;" onclick="copyBrief()">Copy Brief</button>
+          </div>
+        </div>
+        <div id="briefBox">Run analysis to generate root-cause diagnosis.</div>
+        <div class="diff-box" id="diffViewer">No git diff loaded.</div>
+      </div>
+    </div>
+
+    <div id="evalView" class="card hidden">
+      <div class="card-head">
+        <h2><span class="step-chip">EVAL</span> Benchmark &amp; Citation Grounding Accuracy</h2>
+      </div>
+      <button class="primary" style="margin-bottom:14px;" onclick="runEval()">Run Benchmark Suite</button>
+      <div id="evalBox">Click "Run Benchmark Suite" to evaluate sample incidents.</div>
+    </div>
+  </div>
+
+  <script>
+    let builtInSamples = [];
+    let customPresets = JSON.parse(localStorage.getItem("loglens_custom_presets_v1") || "[]");
+    let parsedLinesCache = [];
+    let templatesCache = [];
+    let templateFilter = "ALL";
+    let diffIndexCache = { fileHeaders: {}, hunks: [] };
+    let lastBriefText = "";
+    let chartInstance = null;
+    let currentIncidentResolved = false;
+
+    const RANKS = [
+      { min: 0, title: "LVL 1 · Junior Responder" },
+      { min: 150, title: "LVL 2 · Incident Investigator" },
+      { min: 350, title: "LVL 3 · Root-Cause Hunter" },
+      { min: 650, title: "LVL 4 · Staff SRE" }
+    ];
+
+    const BADGES = [
+      { id: "first_blood", label: "⚡ First Triage" },
+      { id: "zero_hallucination", label: "🎯 100% Grounded" },
+      { id: "diff_detective", label: "🔍 Diff Detective" },
+      { id: "closer", label: "✅ Incident Closer" }
+    ];
+
+    let state = JSON.parse(
+      localStorage.getItem("loglens_hud_v2") ||
+      '{"xp":0,"solved":0,"streak":0,"badges":[]}'
+    );
+
+    function saveHud() {
+      localStorage.setItem("loglens_hud_v2", JSON.stringify(state));
+      renderHud();
+    }
+
+    function unlockBadge(id) {
+      if (!state.badges.includes(id)) {
+        state.badges.push(id);
+        saveHud();
+      }
+    }
+
+    function awardXp(points, reason) {
+      state.xp += points;
+      saveHud();
+      const toast = document.createElement("div");
+      toast.className = "xp-toast";
+      toast.textContent = `+${points} XP · ${reason}`;
+      document.getElementById("hudStats").appendChild(toast);
+      setTimeout(() => toast.remove(), 1450);
+    }
+
+    function renderHud() {
+      let current = RANKS[0];
+      let nextMin = 150;
+      for (let i = 0; i < RANKS.length; i++) {
+        if (state.xp >= RANKS[i].min) {
+          current = RANKS[i];
+          nextMin = RANKS[i + 1] ? RANKS[i + 1].min : RANKS[i].min + 300;
+        }
+      }
+      const pct = Math.min(100, Math.round(((state.xp - current.min) / (nextMin - current.min)) * 100));
+      document.getElementById("rankTitle").textContent = current.title;
+      document.getElementById("xpLabel").textContent = `${state.xp} XP`;
+      document.getElementById("xpFill").style.width = `${Math.max(10, pct)}%`;
+      document.getElementById("solvedCount").textContent = state.solved;
+      document.getElementById("streakCount").textContent = `${state.streak}🔥`;
+
+      document.getElementById("badgesRow").innerHTML = BADGES.map(b => {
+        const isUnlocked = state.badges.includes(b.id);
+        return `<span class="badge-pill ${isUnlocked ? "unlocked" : ""}" title="${isUnlocked ? "Unlocked" : "Locked"}">${b.label}</span>`;
+      }).join("");
+    }
+
+    async function init() {
+      renderHud();
+      const res = await fetch("/samples");
+      const data = await res.json();
+      builtInSamples = data.samples || [];
+      rebuildSampleDropdown();
+
+      const sel = document.getElementById("sampleSelect");
+      if (builtInSamples.length > 0) {
+        sel.value = "builtin:0";
+        loadSelectedSample();
+        runAnalysis(true);
+      }
+    }
+
+    function rebuildSampleDropdown(selectedVal = null) {
+      const sel = document.getElementById("sampleSelect");
+      sel.innerHTML = `<option value="">-- Load Sample / Saved Preset --</option>`;
+
+      if (builtInSamples.length > 0) {
+        const g1 = document.createElement("optgroup");
+        g1.label = "Built-in Incidents";
+        builtInSamples.forEach((s, idx) => {
+          const opt = document.createElement("option");
+          opt.value = `builtin:${idx}`;
+          opt.textContent = s.label;
+          g1.appendChild(opt);
+        });
+        sel.appendChild(g1);
+      }
+
+      if (customPresets.length > 0) {
+        const g2 = document.createElement("optgroup");
+        g2.label = "★ Custom Saved Presets";
+        customPresets.forEach((p, idx) => {
+          const opt = document.createElement("option");
+          opt.value = `custom:${idx}`;
+          opt.textContent = `★ ${p.label}`;
+          g2.appendChild(opt);
+        });
+        sel.appendChild(g2);
+      }
+
+      if (selectedVal) sel.value = selectedVal;
+      updateDeletePresetButton();
+    }
+
+    function updateDeletePresetButton() {
+      const val = document.getElementById("sampleSelect").value;
+      document.getElementById("deletePresetBtn").classList.toggle("hidden", !val.startsWith("custom:"));
+    }
+
+    function saveCustomPreset() {
+      const logs = document.getElementById("rawLogs").value;
+      const git_diff = document.getElementById("rawDiff").value;
+      if (!logs.trim()) return;
+
+      const input = document.getElementById("customPresetName");
+      const label = (input.value || "").trim() || `Custom Incident #${customPresets.length + 1}`;
+      customPresets.unshift({ label, logs, git_diff });
+      localStorage.setItem("loglens_custom_presets_v1", JSON.stringify(customPresets));
+
+      input.value = "";
+      rebuildSampleDropdown("custom:0");
+      document.getElementById("loadedFilesHint").textContent = `Saved · ${label}`;
+      awardXp(20, "Preset Saved");
+    }
+
+    function clearEditorFields() {
+      document.getElementById("rawLogs").value = "";
+      document.getElementById("rawDiff").value = "";
+      document.getElementById("customPresetName").value = "";
+      document.getElementById("loadedFilesHint").textContent = "Cleared";
+    }
+
+    function deleteSelectedCustomPreset() {
+      const val = document.getElementById("sampleSelect").value;
+      if (!val.startsWith("custom:")) return;
+      const idx = Number(val.split(":")[1]);
+      customPresets.splice(idx, 1);
+      localStorage.setItem("loglens_custom_presets_v1", JSON.stringify(customPresets));
+      rebuildSampleDropdown("");
+      document.getElementById("loadedFilesHint").textContent = "Preset deleted";
+    }
+
+    function toggleEditor() {
+      document.getElementById("editorDrawer").classList.toggle("hidden");
+    }
+
+    function loadSelectedSample() {
+      const val = document.getElementById("sampleSelect").value;
+      updateDeletePresetButton();
+      if (!val) return;
+
+      const [kind, idxStr] = val.split(":");
+      const idx = Number(idxStr);
+      const item = kind === "custom" ? customPresets[idx] : builtInSamples[idx];
+      if (!item) return;
+
+      document.getElementById("rawLogs").value = item.logs;
+      document.getElementById("rawDiff").value = item.git_diff;
+      document.getElementById("loadedFilesHint").textContent = `${kind === "custom" ? "★" : "Preset"} · ${item.label}`;
+      renderDiffViewer(item.git_diff);
+    }
+
+    function handleFileUpload(event, target) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (target === "log") document.getElementById("rawLogs").value = reader.result;
+        if (target === "diff") {
+          document.getElementById("rawDiff").value = reader.result;
+          renderDiffViewer(reader.result);
+        }
+        document.getElementById("loadedFilesHint").textContent = `${target.toUpperCase()} · ${file.name}`;
+      };
+      reader.readAsText(file);
+    }
+
+    function switchTab(tab) {
+      document.getElementById("triageView").classList.toggle("hidden", tab !== "triage");
+      document.getElementById("evalView").classList.toggle("hidden", tab !== "eval");
+      document.getElementById("tabTriage").classList.toggle("active", tab === "triage");
+      document.getElementById("tabEval").classList.toggle("active", tab === "eval");
+    }
+
+    async function runAnalysis(isInitial = false) {
+      const logs = document.getElementById("rawLogs").value;
+      const git_diff = document.getElementById("rawDiff").value;
+      if (!logs.trim()) return;
+
+      currentIncidentResolved = false;
+      renderDiffViewer(git_diff);
+      document.getElementById("briefBox").innerHTML = "<p style='color:var(--muted);font-size:0.83rem;'>Correlating log spikes with commit diff and verifying citations...</p>";
+
+      const res = await fetch("/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logs, git_diff })
+      });
+      const data = await res.json();
+      parsedLinesCache = data.parsed_lines || [];
+      templatesCache = data.templates || [];
+
+      renderSummary(data.summary, data.citation_verification);
+      renderChart(data.error_timeline || []);
+      renderTemplates();
+      renderBrief(data.incident_brief, data.diff_correlation, data.citation_verification);
+      renderLogInspector(parsedLinesCache, []);
+
+      if (!isInitial) {
+        unlockBadge("first_blood");
+        const isPerfect = data.citation_verification.citation_grounding_rate_pct === 100;
+        if (isPerfect) {
+          state.streak += 1;
+          unlockBadge("zero_hallucination");
+        } else {
+          state.streak = 0;
+        }
+        awardXp(isPerfect ? 40 : 20, isPerfect ? "100% Grounded Run" : "Triage Run");
+      }
+    }
+
+    function renderSummary(summary, ver) {
+      const spike = summary.spike_window;
+      document.getElementById("summaryPills").innerHTML = `
+        <span class="pill">Lines: <strong>${summary.total_lines}</strong></span>
+        <span class="pill">Templates: <strong>${summary.template_count}</strong></span>
+        <span class="pill">Spike: <strong>${spike ? spike.peak_minute + " (" + spike.peak_errors + " err)" : "None"}</strong></span>
+        <span class="pill">Grounding: <strong style="color:var(--emerald);">${ver.citation_grounding_rate_pct}%</strong></span>
+      `;
+    }
+
+    function renderChart(timeline) {
+      const ctx = document.getElementById("spikeChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+      const grad = ctx.createLinearGradient(0, 0, 0, 160);
+      grad.addColorStop(0, "rgba(56, 189, 248, 0.92)");
+      grad.addColorStop(1, "rgba(168, 85, 247, 0.45)");
+
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: timeline.map(x => x.minute),
+          datasets: [{
+            label: "Errors / Min",
+            data: timeline.map(x => x.error_count),
+            backgroundColor: grad,
+            hoverBackgroundColor: "#38bdf8",
+            borderRadius: 7
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: { duration: 550, easing: "easeOutQuart" },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8", font: { size: 11 } }, grid: { color: "rgba(148,163,184,0.08)" } },
+            y: { beginAtZero: true, ticks: { color: "#94a3b8", stepSize: 1, font: { size: 11 } }, grid: { color: "rgba(148,163,184,0.08)" } }
+          }
+        }
+      });
+    }
+
+    function setTemplateFilter(mode) {
+      templateFilter = mode;
+      document.querySelectorAll("#templateFilterBar .fchip").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === mode);
+      });
+      renderTemplates();
+    }
+
+    function renderTemplates() {
+      const box = document.getElementById("templatesList");
+      const errLevels = new Set(["ERROR", "CRITICAL", "FATAL"]);
+      const warnLevels = new Set(["WARN", "WARNING"]);
+
+      const errCount = templatesCache.filter(t => errLevels.has(t.level)).length;
+      const warnCount = templatesCache.filter(t => warnLevels.has(t.level)).length;
+
+      document.querySelector('[data-filter="ALL"]').textContent = `All (${templatesCache.length})`;
+      document.querySelector('[data-filter="ERROR"]').textContent = `Errors (${errCount})`;
+      document.querySelector('[data-filter="WARN"]').textContent = `Warnings (${warnCount})`;
+
+      const filtered = templatesCache.filter(t => {
+        if (templateFilter === "ERROR") return errLevels.has(t.level);
+        if (templateFilter === "WARN") return warnLevels.has(t.level);
+        return true;
+      });
+
+      if (!filtered.length) {
+        box.innerHTML = `<p style='color:var(--muted);font-size:0.83rem;'>No templates match filter (${templateFilter}).</p>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(t => {
+        const isErr = errLevels.has(t.level);
+        const isWarn = warnLevels.has(t.level);
+        const cls = isErr ? "badge-err" : (isWarn ? "badge-warn" : "badge-ok");
+        return `
+          <div class="template-item">
+            <div class="template-meta">
+              <span class="${cls}">${t.level}</span>
+              <span>Hits: <strong>${t.count}</strong> · Lines: ${(t.sample_lines || []).join(", ")}</span>
+            </div>
+            <code>${escapeHtml(t.template)}</code>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function findMatchingHunks(suspectFile) {
+      if (!suspectFile || suspectFile === "N/A") return [];
+      const norm = suspectFile.replace(/\\/g, "/");
+      const direct = diffIndexCache.hunks.filter(h =>
+        h.file && (h.file === norm || h.file.endsWith(norm) || norm.endsWith(h.file))
+      );
+      return direct.length > 0 ? direct : diffIndexCache.hunks.slice(0, 3);
+    }
+
+    function renderBrief(brief, corr, ver) {
+      const steps = brief.remediation_steps || [];
+      const stepsHtml = steps.map(s => `
+        <li class="check-row" onclick="toggleStep(this)">
+          <span class="check-box">✓</span>
+          <span>${escapeHtml(s)}</span>
+        </li>
+      `).join("");
+
+      const lines = ver.verified_error_lines || [];
+      const citeButtons = lines.map(ln => `<span class="cite-btn" onclick="focusLine(${ln}, this)">[Line ${ln}]</span>`).join("");
+      const suspect = corr.suspect_file || brief.suspect_file || "N/A";
+      const hunks = findMatchingHunks(suspect);
+      const firstTargetLine = hunks.length > 0 ? hunks[0].lineIdx : (diffIndexCache.fileHeaders[suspect] ?? -1);
+
+      const hunkButtons = hunks.map(h =>
+        `<span class="hunk-btn" onclick="jumpToDiffHunk(${h.lineIdx})">[Hunk ${escapeHtml(h.header)}]</span>`
+      ).join("");
+
+      lastBriefText =
+        `Severity: ${brief.severity}\n` +
+        `Suspect File: ${suspect}\n` +
+        `Grounding: ${ver.citation_grounding_rate_pct}%\n` +
+        `Root Cause: ${brief.root_cause}\n` +
+        `Citations: ${lines.map(l => "Line " + l).join(", ")}\n` +
+        `Remediation:\n` +
+        steps.map(s => `- ${s}`).join("\n");
+
+      document.getElementById("briefBox").innerHTML = `
+        <div class="suspect-card" onclick="jumpToDiffHunk(${firstTargetLine})" title="Click to jump to suspect file in diff">
+          <div>
+            <div class="suspect-label">Correlated Suspect File (Click to Jump)</div>
+            <div class="suspect-path">${escapeHtml(suspect)}</div>
+          </div>
+          <span class="pill">Severity: <strong class="badge-err">${escapeHtml(brief.severity || "HIGH")}</strong></span>
+        </div>
+        <p style="font-size:0.85rem;color:#e2e8f0;margin-bottom:10px;">${escapeHtml(brief.root_cause || "")}</p>
+        <div style="margin-bottom:10px;">
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:2px;">Verified Log Citations &amp; Diff Hunks:</div>
+          ${citeButtons || "<span style='font-size:0.78rem;color:var(--muted)'>No line citations</span>"}
+          ${hunkButtons}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span style="font-size:0.74rem;color:var(--muted);">Remediation Quest Checklist:</span>
+          <span id="questStatus" style="font-family:var(--mono);font-size:0.7rem;color:var(--cyan);">0/${steps.length} done</span>
+        </div>
+        <ul class="checklist" id="remediationList">${stepsHtml}</ul>
+      `;
+    }
+
+    function toggleStep(row) {
+      row.classList.toggle("done");
+      const all = document.querySelectorAll("#remediationList .check-row");
+      const done = document.querySelectorAll("#remediationList .check-row.done");
+      document.getElementById("questStatus").textContent = `${done.length}/${all.length} done`;
+
+      if (all.length > 0 && done.length === all.length && !currentIncidentResolved) {
+        currentIncidentResolved = true;
+        state.solved += 1;
+        unlockBadge("closer");
+        awardXp(60, "Incident Resolved!");
+      }
+    }
+
+    function renderDiffViewer(diffText) {
+      const box = document.getElementById("diffViewer");
+      diffIndexCache = { fileHeaders: {}, hunks: [] };
+
+      if (!diffText || !diffText.trim()) {
+        box.innerHTML = "<span class='diff-ctx'>No git diff provided.</span>";
+        return;
+      }
+
+      let currentFile = "";
+      const rawLines = diffText.split("\n");
+      box.innerHTML = rawLines.map((line, idx) => {
+        let cls = "diff-ctx";
+        if (line.startsWith("+++ b/")) {
+          currentFile = line.slice(6).trim();
+          diffIndexCache.fileHeaders[currentFile] = idx;
+          cls = "diff-hdr";
+        } else if (line.startsWith("@@")) {
+          const match = line.match(/@@[^@]+@@/);
+          diffIndexCache.hunks.push({
+            file: currentFile,
+            header: match ? match[0] : "@@",
+            lineIdx: idx
+          });
+          cls = "diff-hdr";
+        } else if (line.startsWith("diff ") || line.startsWith("--- ")) {
+          cls = "diff-hdr";
+        } else if (line.startsWith("+")) {
+          cls = "diff-add";
+        } else if (line.startsWith("-")) {
+          cls = "diff-del";
+        }
+        return `<div id="diff-line-${idx}" class="diff-line ${cls}">${escapeHtml(line || " ")}</div>`;
+      }).join("");
+    }
+
+    function jumpToDiffHunk(startIdx) {
+      if (startIdx < 0) return;
+      document.querySelectorAll("#diffViewer .diff-line.hunk-active").forEach(el => {
+        el.classList.remove("hunk-active");
+      });
+
+      const target = document.getElementById(`diff-line-${startIdx}`);
+      if (!target) return;
+
+      for (let i = startIdx; i < startIdx + 28; i++) {
+        const row = document.getElementById(`diff-line-${i}`);
+        if (!row) break;
+        if (i > startIdx && (row.textContent.startsWith("diff ") || row.textContent.startsWith("@@"))) break;
+        row.classList.add("hunk-active");
+      }
+
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!state.badges.includes("diff_detective")) {
+        unlockBadge("diff_detective");
+        awardXp(15, "Diff Hunk Inspected");
+      }
+    }
+
+    function renderLogInspector(parsedLines, highlightLines) {
+      const set = new Set(highlightLines);
+      document.getElementById("logInspector").innerHTML = parsedLines.map(p => {
+        const hi = set.has(p.line_number) ? " highlight" : "";
+        return `<div id="log-line-${p.line_number}" class="log-line${hi}">${String(p.line_number).padStart(3, " ")} | ${escapeHtml(p.raw)}</div>`;
+      }).join("");
+    }
+
+    function focusLine(lineNumber, btnEl) {
+      if (btnEl && !btnEl.classList.contains("inspected")) {
+        btnEl.classList.add("inspected");
+        awardXp(10, `Verified Line ${lineNumber}`);
+      }
+      renderLogInspector(parsedLinesCache, [lineNumber]);
+      const el = document.getElementById(`log-line-${lineNumber}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    async function copyBrief() {
+      if (!lastBriefText) return;
+      await navigator.clipboard.writeText(lastBriefText);
+      const btn = document.getElementById("copyBtn");
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy Brief"; }, 1500);
+    }
+
+    function exportBriefMarkdown() {
+      if (!lastBriefText) return;
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const mdContent = `# LogLens AI Incident Brief\n\n\`\`\`text\n${lastBriefText}\n\`\`\`\n`;
+      const blob = new Blob([mdContent], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `incident-brief-${stamp}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function runEval() {
+      document.getElementById("evalBox").innerHTML = "<p style='color:var(--muted);font-size:0.83rem;'>Running benchmark suite...</p>";
+      const res = await fetch("/eval");
+      const data = await res.json();
+      const rows = (data.results || []).map(r => `
+        <div class="template-item">
+          <div class="template-meta">
+            <strong>${escapeHtml(r.name)}</strong>
+            <span>Suspect Match: <strong class="${r.suspect_match ? "badge-ok" : "badge-err"}">${r.suspect_match}</strong> · Grounding: <strong>${r.citation_grounding_rate_pct}%</strong></span>
+          </div>
+          <div style="font-size:0.75rem;color:var(--muted);font-family:var(--mono);">Expected: ${escapeHtml(r.expected_suspect)} | Correlator: ${escapeHtml(r.correlator_suspect || "-")} | LLM: ${escapeHtml(r.llm_suspect || "-")}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("evalBox").innerHTML = `
+        <div class="stats">
+          <span class="pill">Cases Evaluated: <strong>${data.cases_evaluated}</strong></span>
+          <span class="pill">Suspect File Recall: <strong>${data.suspect_file_recall_pct}%</strong></span>
+          <span class="pill">Avg Citation Grounding: <strong>${data.avg_citation_grounding_rate_pct}%</strong></span>
+        </div>
+        ${rows}
+      `;
+      awardXp(30, "Benchmark Run");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    init();
+  </script>
+</body>
+</html>

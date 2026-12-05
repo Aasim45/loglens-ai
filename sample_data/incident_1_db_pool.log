@@ -1,0 +1,11 @@
+2026-12-04T10:00:01Z INFO GET /api/v1/orders 200 18ms client=10.0.1.12
+2026-12-04T10:00:05Z INFO POST /api/v1/checkout 201 42ms client=10.0.1.19
+2026-12-04T10:00:12Z INFO GET /api/v1/products 200 11ms client=10.0.1.25
+2026-12-04T10:01:03Z INFO GET /api/v1/orders 200 20ms client=10.0.1.14
+2026-12-04T10:01:28Z INFO GET /api/v1/profile 200 15ms client=10.0.1.30
+2026-12-04T10:02:10Z ERROR GET /api/v1/orders 503 5002ms client=10.0.1.41 ConnectionTimeoutError: pool exhausted after 5000ms in db/pool.py:84
+2026-12-04T10:02:11Z ERROR POST /api/v1/checkout 503 5004ms client=10.0.1.42 ConnectionTimeoutError: pool exhausted after 5000ms in db/pool.py:84
+2026-12-04T10:02:12Z ERROR GET /api/v1/orders 503 5001ms client=10.0.1.43 ConnectionTimeoutError: pool exhausted after 5000ms in db/pool.py:84
+2026-12-04T10:02:13Z ERROR GET /api/v1/products 503 5005ms client=10.0.1.44 ConnectionTimeoutError: pool exhausted after 5000ms in db/pool.py:84
+2026-12-04T10:02:14Z ERROR POST /api/v1/checkout 503 5003ms client=10.0.1.45 ConnectionTimeoutError: pool exhausted after 5000ms in db/pool.py:84
+2026-12-04T10:02:15Z ERROR GET /api/v1/orders 503 5002ms client=10.0.1.46 ConnectionTimeoutError: pool exhausted after 5000ms in db/pool.py:84

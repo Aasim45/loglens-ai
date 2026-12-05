@@ -1,0 +1,7 @@
+2026-12-04T11:00:02Z INFO GET /api/v1/profile 200 14ms client=10.0.2.10
+2026-12-04T11:00:09Z INFO GET /api/v1/orders 200 22ms client=10.0.2.11
+2026-12-04T11:01:04Z INFO POST /api/v1/session 200 19ms client=10.0.2.15
+2026-12-04T11:02:01Z ERROR GET /api/v1/profile 500 9ms client=10.0.2.21 AttributeError: 'NoneType' object has no attribute 'role' in auth/middleware.py:42
+2026-12-04T11:02:03Z ERROR GET /api/v1/profile 500 8ms client=10.0.2.22 AttributeError: 'NoneType' object has no attribute 'role' in auth/middleware.py:42
+2026-12-04T11:02:06Z ERROR GET /api/v1/orders 500 10ms client=10.0.2.23 AttributeError: 'NoneType' object has no attribute 'role' in auth/middleware.py:42
+2026-12-04T11:02:09Z ERROR GET /api/v1/profile 500 7ms client=10.0.2.24 AttributeError: 'NoneType' object has no attribute 'role' in auth/middleware.py:42

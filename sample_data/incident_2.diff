@@ -1,0 +1,9 @@
+diff --git a/auth/middleware.py b/auth/middleware.py
+--- a/auth/middleware.py
++++ b/auth/middleware.py
+@@ -39,5 +39,4 @@
+ def attach_user_role(request):
+     user = get_current_user(request)
+-    if user is None:
+-        return None
+     request.role = user.role
